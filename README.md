@@ -2,7 +2,7 @@
 
 主管 Bob 出差回來，Alice 很想知道他有沒有報金錢豹。她說「不用給我明細，回答有或沒有就好。」如果 Alice 沒有權限，連這個答案都得保密。
 
-[PDF](slides/DevFest-Taipei-2026-R8.pdf) · [Hydrogen 對照實測](examples/hydrogen-armor.json)
+[台北場投影片 R8（PDF，39 頁）](slides/DevFest-Taipei-2026-R8.pdf) · [Hydrogen 對照實測](examples/hydrogen-armor.json)
 
 ## 跑一遍 Alice 的例子
 

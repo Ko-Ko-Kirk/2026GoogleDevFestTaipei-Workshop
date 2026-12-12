@@ -11,3 +11,11 @@ evidence/private/
 *.key
 *credentials*.json
 *service-account*.json
+
+# 投影片只收錄 PDF
+/slides/*
+!/slides/*.[pP][dD][fF]
+*.[pP][pP][tT]
+*.[pP][pP][tT][xXmM]
+*.[pP][pP][sS][xXmM]
+*.[kK][eE][yY]
