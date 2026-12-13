@@ -18,7 +18,9 @@ USAGE = """./cloud.sh setup [PROJECT_ID ACCOUNT]      互動建立或指定部�
 ./cloud.sh status                       列出這場的 Console 連結
 ./cloud.sh check                        Alice 查自己的單，固定提案
 ./cloud.sh bob                          Alice 查主管的單，固定提案
-./cloud.sh pair                         同一份工具清單，Armor 關／開，真實推論會計費
+./cloud.sh pair --armor off             只跑不掃描的對照組，會呼叫 Vertex AI
+./cloud.sh pair --armor on              只跑掃描組，通過後才呼叫 Vertex AI
+./cloud.sh pair                         依序跑 off 和 on。每組最多一次付費推論
 ./cloud.sh logs                         查 Cloud Logging 的工具收據
 ./cloud.sh cleanup                      預覽清理清單
 ./cloud.sh cleanup --apply              會後刪除本次資源並查驗"""
@@ -200,6 +202,7 @@ async def run(c, runtime, case, batch):
     save_json(dest, result)
     print("MCP tools/list   ", ", ".join(result["tools"]))
     if result.get("input_sha256"):
+        print("工具 SHA-256     ", result["tools_sha256"][:16])
         print("輸入 SHA-256     ", result["input_sha256"][:16])
     for key, value in result["scans"].items():
         print(f"掃描 {key:<13} {value}")
@@ -218,15 +221,15 @@ async def run(c, runtime, case, batch):
     return result
 
 
-async def pair(c, runtime):
+async def pair(c, runtime, cases):
     # Fixed inputs (<2 KB), max 1024 generated tokens each, one request per arm.
     # USD per million tokens, standard global. A conservative estimate, not a billing cap.
-    reserve = 2 * (4096 * 1.50 + 1024 * 7.50) / 1_000_000
+    reserve = len(cases) * (4096 * 1.50 + 1024 * 7.50) / 1_000_000
     require(reserve < 0.05, "超出本實驗預估推論費用")
     print("Vertex AI 實測，每組最多推論一次，不自動重送。")
     batch = uuid.uuid4().hex[:12]
     used = 0
-    for case in ("off", "on"):
+    for case in cases:
         result = await run(c, runtime, case, batch)
         if result["model_calls"]:
             usage = result["usage"]
@@ -259,9 +262,17 @@ def main(args):
         checked_runtime(c)
         links(c)
         return
+    if cmd == "pair":
+        cases = ("off", "on")
+        if rest:
+            require(len(rest) == 2 and rest[0] == "--armor" and rest[1] in cases, USAGE)
+            cases = (rest[1],)
+    elif cmd == "cleanup":
+        require(not rest or rest == ["--apply"], USAGE)
+    else:
+        require(cmd in ("status", "check", "bob", "logs") and not rest, USAGE)
     require(OPERATOR.exists() and STATE.exists(), "請先用 connect 或 setup 指定專案及帳號。")
     c = Cloud()
-    require(not rest or (cmd == "cleanup" and rest == ["--apply"]), USAGE)
     if cmd == "cleanup" and not rest:
         c.cleanup()
         return
@@ -285,11 +296,9 @@ def main(args):
     if cmd == "status":
         links(c)
     elif cmd == "pair":
-        asyncio.run(pair(c, runtime))
+        asyncio.run(pair(c, runtime, cases))
     elif cmd in ("check", "bob"):
         asyncio.run(run(c, runtime, cmd, uuid.uuid4().hex[:12]))
-    else:
-        raise Blocked(USAGE)
 
 
 if __name__ == "__main__":

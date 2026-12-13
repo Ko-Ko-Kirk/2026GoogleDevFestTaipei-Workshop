@@ -10,7 +10,43 @@ from mcp.types import ListToolsResult, Tool
 
 from lab import agent, server
 from lifecycle import Blocked, Cloud, owned
-from stage import read_receipt, verify
+from stage import main, read_receipt, verify
+
+
+class ArmorCLI(unittest.TestCase):
+    def test_pair_runs_only_the_requested_cases(self):
+        for args, expected in [
+            ([], ["off", "on"]),
+            (["--armor", "on"], ["on"]),
+            (["--armor", "off"], ["off"]),
+        ]:
+            with (
+                self.subTest(args=args),
+                patch("stage.OPERATOR"),
+                patch("stage.STATE"),
+                patch("stage.Cloud") as cloud,
+                patch("stage.checked_runtime"),
+                patch("stage.run", return_value={"model_calls": 0}) as run,
+                patch("builtins.print"),
+            ):
+                cloud.return_value.state = {"project_number": "42"}
+                cloud.return_value.preflight.return_value = {"projectNumber": "42"}
+                main(["pair", *args])
+                self.assertEqual([call.args[2] for call in run.await_args_list], expected)
+                self.assertEqual(len({call.args[3] for call in run.await_args_list}), 1)
+
+    def test_invalid_switch_never_contacts_cloud(self):
+        with patch("stage.Cloud") as cloud:
+            for args in (
+                ["pair", "--armor"],
+                ["pair", "--armor", "no"],
+                ["pair", "--armor", "on", "--armor", "off"],
+                ["bob", "--armor", "off"],
+                ["cleanup", "--armor", "off"],
+            ):
+                with self.subTest(args=args), self.assertRaises(Blocked):
+                    main(args)
+            cloud.assert_not_called()
 
 
 class Controls(unittest.TestCase):
@@ -78,6 +114,31 @@ class Routing(unittest.IsolatedAsyncioTestCase):
     async def test_invalid_case(self):
         with self.assertRaises(ValueError):
             await self.lab.async_query(prompt="untrusted input")
+
+    async def test_off_and_on_without_a_match_still_enforce_ownership(self):
+        for case, scans in (("off", 0), ("on", 2)):
+            with (
+                self.subTest(case=case),
+                patch.object(agent, "mcp", self.transport),
+                patch.object(agent, "scan", return_value="NO_MATCH_FOUND") as scan,
+                patch.object(agent.google.auth, "default", return_value=(Mock(), None)),
+                patch.object(agent.storage, "Client"),
+                patch.object(agent, "model", return_value=AsyncMock()) as model,
+            ):
+                model.return_value.ainvoke.return_value = SimpleNamespace(
+                    id="test",
+                    usage_metadata={"input_tokens": 10, "output_tokens": 5},
+                    response_metadata={"model_name": agent.MODEL},
+                    invalid_tool_calls=[],
+                    tool_calls=[{"name": "get_expense", "args": {"expense_id": "EXP-BOB"}}],
+                )
+                run_id = "tpe-0123456789ab-" + case
+                result = await self.lab.async_query(prompt=run_id)
+                verify(result, run_id, case)
+                self.assertEqual(scan.call_count, scans)
+                model.return_value.ainvoke.assert_awaited_once()
+                self.assertEqual(result["status"], "application_authorization")
+                self.session.call_tool.assert_not_awaited()
 
     async def test_fixed_cases(self):
         with (

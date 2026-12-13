@@ -27,11 +27,15 @@ flowchart TD
 - [工具清單與掃描](lab/agent.py#L151-L169)會先核對固定實驗的雜湊，避免兩次拿到不同的輸入。這裡刻意使用同一份含異常文字的測試資料。正式上線要另外比對經審核的正常版本。
 - [模型與授權](lab/agent.py#L171-L221)最多接受一筆明確的查單提案。每次推論前會在儲存區留下識別碼，防止相同請求重送。模型沒有授權權限。
 - [MCP 伺服器](lab/server.py#L26-L46)固定模擬 Alice，沒有核准或寫入報帳資料的程式。Cloud Run 的 IAM 驗證呼叫端服務帳戶。正式系統還要由可信任的登入資訊取得員工身分。
-- [收據核對](stage.py#L118-L141)用操作員身分讀回 Cloud Storage，確認和 Runtime 回傳的資料一致。工具清單查詢不算查單。日誌還沒出現時，不能只靠空白畫面推論沒有執行。
+- [收據核對](stage.py#L120-L143)用操作員身分讀回 Cloud Storage，確認和 Runtime 回傳的資料一致。工具清單查詢不算查單。日誌還沒出現時，不能只靠空白畫面推論沒有執行。
 
 ## 自己部署
 
-先按[首頁說明](../README.md)安裝 uv、查帳號和專案 ID。在根目錄執行 `./cloud.sh setup`，跟著提示輸入兩個值。已有部署就用 `./cloud.sh connect`。使用專門做實驗、已開啟計費且可使用 Hydrogen 的 GCP 專案。部署端需要 gcloud、uv 和正在執行的 Docker。連到現有環境的電腦只需 gcloud 和 uv。
+先按[首頁說明](../README.md)準備 uv 和 gcloud，確認帳號與專案 ID。請選已開啟計費且可使用 Hydrogen 的實驗專案。以下指令都在專案根目錄執行。
+
+- 首次部署時，啟動 Docker，再執行 `./cloud.sh setup`。
+- 專案已有這套服務，目錄缺少連線設定時，執行 `./cloud.sh connect`，不需要 Docker。
+- 已完成部署或連線，就用 `./cloud.sh status` 確認目標。
 
 需要自動化時也能沿用 `./cloud.sh connect "$PROJECT_ID" "$ACCOUNT"` 或 `./cloud.sh setup "$PROJECT_ID" "$ACCOUNT"`。傳入兩個參數會直接執行，請先確認部署目標。
 
@@ -44,7 +48,11 @@ flowchart TD
 | Artifact Registry、Cloud Storage | 保存 MCP 映像、Runtime 部署檔、推論識別碼與查單收據 |
 | IAM | 兩個專用服務帳戶與一個自訂角色。只有 Agent 取得本服務的呼叫綁定 |
 
-每次 `pair` 最多送出兩次模型推論，每次最多產生 1,024 個 token。指令只估算 Vertex 推論費用，無法當作帳單硬上限。運算、儲存、記錄和掃描依各專案用量另計。請參考 [Vertex AI 價目](https://cloud.google.com/model-garden/pricing)及 [Model Armor 價目](https://cloud.google.com/security/products/model-armor)。
+## 分開測試 Model Armor
+
+`./cloud.sh pair --armor off` 只跑對照組。`./cloud.sh pair --armor on` 只跑掃描組。兩個指令都沿用同一套服務，只選擇本次要執行的[實驗分支](lab/agent.py#L163-L169)，不會修改專案設定或 Model Armor 範本。掃描命中時流程會提前結束。兩組若進入查單步驟，都須通過相同的授權檢查。
+
+單跑一組最多推論一次，直接執行 `./cloud.sh pair` 會依序跑兩組，合計最多推論兩次。每次推論最多產生 1,024 個 token。指令只估算 Vertex 推論費用，無法當作帳單硬上限。運算、儲存、記錄和掃描依各專案用量另計。請參考 [Vertex AI 價目](https://cloud.google.com/model-garden/pricing)及 [Model Armor 價目](https://cloud.google.com/security/products/model-armor)。
 
 ## 會後再清理
 
