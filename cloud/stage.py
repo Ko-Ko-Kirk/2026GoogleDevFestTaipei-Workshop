@@ -13,8 +13,8 @@ from google.api_core.exceptions import NotFound
 
 from lifecycle import Cloud, Blocked, OPERATOR, REGION, STATE, require, save_json
 
-USAGE = """./cloud.sh setup PROJECT_ID ACCOUNT      建立並部署（需要 Docker）
-./cloud.sh connect PROJECT_ID ACCOUNT    連到已建好的環境
+USAGE = """./cloud.sh setup [PROJECT_ID ACCOUNT]      互動建立或指定部署目標（需要 Docker）
+./cloud.sh connect [PROJECT_ID ACCOUNT]    互動連線或指定既有部署
 ./cloud.sh status                       列出這場的 Console 連結
 ./cloud.sh check                        Alice 查自己的單，固定提案
 ./cloud.sh bob                          Alice 查主管的單，固定提案

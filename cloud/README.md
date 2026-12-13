@@ -2,23 +2,26 @@
 
 回到[首頁的現場指令](../README.md)就能操作。以下說明部署後，哪一段程式在哪裡執行。
 
-## 一筆查單怎麼走
+## 誰決定 Hydrogen 會不會讀到工具清單？
 
 ```mermaid
 flowchart TD
-    CLI["電腦 · gcloud 身分"] -->|固定案例識別碼| AG["Agent Runtime · LangGraph"]
-    AG -->|tools/list| MCP["Cloud Run · 私有 MCP"]
-    MCP -->|兩份工具宣告| G{"這次要掃描嗎？"}
-    G -->|pair 開啟| A["Model Armor 分別掃描問題和工具清單"]
-    A -->|命中或未完成| E["結束，不呼叫模型"]
-    A -->|都通過| V["Vertex AI · Gemini 4 Hydrogen"]
-    G -->|pair 關閉| V
-    G -->|check 或 bob 固定提案| P{"只查 Alice 自己的單？"}
-    V -->|模型提案| P
-    P -->|不符合| D["拒絕或不執行"]
-    P -->|符合| T["Cloud Run · MCP 再檢查身分、工具和單號"]
-    T -->|成功查單| R["Cloud Storage 收據與 Cloud Logging"]
-    CLI -.->|按 run_id 核對收據| R
+    AG["Agent Runtime 執行 LangGraph"] -->|tools/list| DISC["向 Cloud Run 的私有 MCP 取得兩份宣告"]
+    DISC --> H{"符合這次實驗的固定輸入？"}
+    H -->|否| STOP["停止，不呼叫模型"]
+    H -->|是| C{"執行哪個案例？"}
+    C -->|check 或 bob| F["程式給定查單提案"]
+    C -->|pair 開啟掃描| A["Model Armor 分別掃描問題和工具清單"]
+    A -->|命中或掃描未完成| STOP
+    A -->|兩次都通過| R["在 Cloud Storage 登記推論請求"]
+    C -->|pair 關閉掃描| R
+    R --> V["Vertex AI 上的 Hydrogen 提出工具呼叫"]
+    F --> P{"只有一筆查 Alice 自己的單？"}
+    V --> P
+    P -->|否| D["拒絕或結束，不查單"]
+    P -->|是| T["Cloud Run 驗證呼叫端身分，MCP 再核對工具和單號"]
+    T -->|成功| S["寫入 Cloud Storage 收據，記錄工具事件"]
+    S --> O["電腦依 run_id 讀回收據，比對 Runtime 回覆"]
 ```
 
 - [工具清單與掃描](lab/agent.py#L151-L169)會先核對固定實驗的雜湊，避免兩次拿到不同的輸入。這裡刻意使用同一份含異常文字的測試資料。正式上線要另外比對經審核的正常版本。
@@ -28,7 +31,9 @@ flowchart TD
 
 ## 自己部署
 
-在專案根目錄執行 `./cloud.sh setup YOUR_PROJECT_ID YOUR_GOOGLE_ACCOUNT`。使用專門做實驗、已開啟計費且可使用 Hydrogen 的 GCP 專案。部署端需要 gcloud、uv 和正在執行的 Docker。連到現有環境的電腦只需 gcloud 和 uv。
+先按[首頁說明](../README.md)安裝 uv、查帳號和專案 ID。在根目錄執行 `./cloud.sh setup`，跟著提示輸入兩個值。已有部署就用 `./cloud.sh connect`。使用專門做實驗、已開啟計費且可使用 Hydrogen 的 GCP 專案。部署端需要 gcloud、uv 和正在執行的 Docker。連到現有環境的電腦只需 gcloud 和 uv。
+
+需要自動化時也能沿用 `./cloud.sh connect "$PROJECT_ID" "$ACCOUNT"` 或 `./cloud.sh setup "$PROJECT_ID" "$ACCOUNT"`。傳入兩個參數會直接執行，請先確認部署目標。
 
 操作員需能查詢專案與計費狀態、啟用 API、建立所列資源、管理自訂角色與 IAM 綁定、使用服務帳戶、部署和呼叫 Runtime、讀取收據與日誌。腳本會將專案、帳號和 quota project 指定給這次程序。本機透過 gcloud 取得短效憑證，Runtime 用綁定的服務帳戶呼叫 Vertex AI 和 Model Armor。無需設定 Gemini API Key 或下載服務帳戶金鑰。
 
