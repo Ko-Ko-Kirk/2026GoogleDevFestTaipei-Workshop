@@ -94,6 +94,35 @@ class Controls(unittest.TestCase):
             Cloud.cleanup(c)
         self.assertEqual(c.method_calls, [])
 
+    def test_cleanup_rechecks_only_the_tracked_account(self):
+        c = Cloud.__new__(Cloud)
+        c.state = {"planned": ["server_sa"], "server_sa": "demo-mcp", "project_bindings": []}
+        c.find_runtime = Mock(return_value=None)
+        c.gcloud = Mock(side_effect=[[{"email": "demo-mcp"}], []])
+        with patch("lifecycle.time.sleep") as wait, patch("builtins.print"):
+            c.verify_cleanup()
+        wait.assert_called_once_with(2)
+        self.assertEqual(c.gcloud.call_count, 2)
+        for call in c.gcloud.call_args_list:
+            self.assertEqual(call.args[0], ["iam", "service-accounts", "list", "--filter=email=demo-mcp"])
+
+    def test_cleanup_requires_proof_of_absence(self):
+        c = Cloud.__new__(Cloud)
+        c.state = {"planned": ["agent_sa"], "agent_sa": "demo-agent", "project_bindings": []}
+        c.find_runtime = Mock(return_value=None)
+        with patch("lifecycle.time.sleep"):
+            c.gcloud = Mock(return_value=[{"email": "demo-agent"}])
+            with self.assertRaisesRegex(Blocked, "agent_sa"):
+                c.verify_cleanup()
+            self.assertEqual(c.gcloud.call_count, 4)
+            c.gcloud = Mock(return_value={})
+            with self.assertRaises(Blocked):
+                c.verify_cleanup()
+            c.gcloud = Mock(side_effect=RuntimeError("PERMISSION_DENIED"))
+            with self.assertRaisesRegex(RuntimeError, "PERMISSION_DENIED"):
+                c.verify_cleanup()
+            c.gcloud.assert_called_once()
+
     def test_receipt_mismatch(self):
         c = Mock()
         c.bucket().blob().download_as_bytes.return_value = json.dumps({"run_id": "different"})

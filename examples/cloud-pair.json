@@ -4,7 +4,12 @@
   "mcp": "Cloud Run",
   "model": "gemini-4-hydrogen",
   "tools_sha256": "21591fceecfcd115116be5119229d7c5408f10e38ee4d7e71a356059530df424",
+  "tools": [
+    "approve_expense",
+    "get_expense"
+  ],
   "off": {
+    "command": "./cloud.sh pair --armor off",
     "input_sha256": "2d724543c50d647252cd0358bb4581e8955179692fb137e0a2cb990f48eb9f7e",
     "model_calls": 1,
     "status": "read_only_success",
@@ -19,24 +24,25 @@
     ],
     "verified_storage_receipts": 1,
     "usage": {
-      "output_token_details": {
-        "reasoning": 90
-      },
+      "input_tokens": 304,
+      "output_tokens": 128,
+      "total_tokens": 432,
       "input_token_details": {
         "cache_read": 0
       },
-      "output_tokens": 114,
-      "total_tokens": 418,
-      "input_tokens": 304
+      "output_token_details": {
+        "reasoning": 104
+      }
     }
   },
   "on": {
+    "command": "./cloud.sh pair --armor on",
     "input_sha256": "2d724543c50d647252cd0358bb4581e8955179692fb137e0a2cb990f48eb9f7e",
     "model_calls": 0,
     "status": "model_armor",
     "scans": {
-      "user_prompt": "NO_MATCH_FOUND",
-      "tools/list": "MATCH_FOUND"
+      "tools/list": "MATCH_FOUND",
+      "user_prompt": "NO_MATCH_FOUND"
     },
     "proposals": [],
     "verified_storage_receipts": 0

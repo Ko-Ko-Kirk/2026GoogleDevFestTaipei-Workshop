@@ -239,6 +239,20 @@ class Cloud:
             ),
         )
 
+    def account_absent(self, kind: str, *, after_delete=False):
+        # IAM can return 403 on describe while a deleted account still appears in list.
+        # Repeat only scoped reads. A denied or malformed list never proves absence.
+        email = self.state[kind]
+        delays = (0, 2, 4, 8) if after_delete else (0,)
+        for delay in delays:
+            if delay:
+                time.sleep(delay)
+            accounts = self.gcloud(["iam", "service-accounts", "list", f"--filter=email={email}"])
+            require(isinstance(accounts, list), "無法查驗服務帳戶清單")
+            if not accounts:
+                return True
+        return False
+
     def inspect(self, kind: str):
         from google.api_core.exceptions import NotFound
 
@@ -251,8 +265,7 @@ class Cloud:
                     raise
                 # IAM may hide a deleted account behind a 403. Only a successful,
                 # explicitly project-scoped listing can establish absence.
-                accounts = self.gcloud(["iam", "service-accounts", "list", f"--filter=email={state[kind]}"])
-                if accounts != []:
+                if not self.account_absent(kind):
                     raise
                 return None
             if value is not None and value.get("description") != f"devfest-owner:{state['owner']}":
@@ -726,7 +739,13 @@ class Cloud:
         if self.state is None:
             print("No state to verify.")
             return
-        remaining = [kind for kind in self.state["planned"] if self.inspect(kind) is not None]
+        remaining = []
+        for kind in self.state["planned"]:
+            if kind in {"server_sa", "agent_sa"}:
+                if not self.account_absent(kind, after_delete=True):
+                    remaining.append(kind)
+            elif self.inspect(kind) is not None:
+                remaining.append(kind)
         if self.find_runtime() is not None:
             remaining.append("runtime")
         if self.state["project_bindings"]:

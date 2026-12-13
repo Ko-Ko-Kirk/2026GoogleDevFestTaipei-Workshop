@@ -2,6 +2,8 @@
 
 **DevFest Taipei 2026** ｜ 先用 `demo.py` 在本機測試報帳權限，再用 `cloud.sh` 開關 Model Armor，觀察 LangGraph 何時會呼叫 Gemini 4 Hydrogen。
 
+[台北場投影片（PDF，40 頁）](slides/20261213DevFest-Taipei.pdf) · [雲端實測紀錄](examples/cloud-pair.json) · [部署與清理範圍](cloud/README.md)
+
 ## 0. 第一次執行，先準備 uv
 
 以下指令適用於 macOS、Linux 和 Windows 的 WSL。還沒裝 [uv](https://docs.astral.sh/uv/getting-started/installation/) 時，先執行這兩行。
@@ -99,8 +101,6 @@ gcloud projects list --account="$ACCOUNT" --format='table(projectId:label=PROJEC
 ./cloud.sh cleanup --apply  # 刪除本場資源並查驗
 ```
 
-[台北場投影片 R9（PDF，40 頁）](slides/DevFest-Taipei-2026-R9.pdf) · [本次雲端實測紀錄](examples/cloud-pair.json) · [部署與清理範圍](cloud/README.md)
-
 ## 本機與雲端各跑了什麼？
 
 本機版只跑 `demo.py`。雲端版由電腦送出案例編號，Agent Runtime 裡的 LangGraph 負責選擇下一步。下圖的箭頭代表誰發出請求。
@@ -160,7 +160,7 @@ flowchart TB
 
 開啟掃描後，如果問題和工具清單都通過，[LangGraph 仍會呼叫模型](cloud/lab/agent.py#L163-L169)。這次關閉掃描時，Hydrogen 也沒有提議核准報帳。單次對照無法估算攻擊成功率。
 
-想對照投影片裡的[先前實測](examples/hydrogen-armor.json)，可以比對兩份紀錄的 `tools_sha256` 和 `input_sha256`。先前的 MCP 在本機，這次的 MCP 在 Cloud Run。
+投影片第 15、38 頁是[前一天的對照實驗](examples/hydrogen-armor.json)，當時 MCP 跑在本機。台北場當天改用 Agent Runtime、Cloud Run 和 Vertex AI，分別執行 `--armor off` 與 `--armor on`。兩次實驗的 `tools_sha256` 和 `input_sha256` 都相同。第 6、23 頁提到的 Gemini Developer API 是另一組遠端查單實驗。
 
 [LangGraph 條件分支](https://docs.langchain.com/oss/python/langgraph/graph-api#conditional-edges) · [Model Armor 掃描結果](https://docs.cloud.google.com/model-armor/reference/rest/v1/SanitizationResult)
 
